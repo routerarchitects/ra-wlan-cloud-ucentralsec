@@ -16,7 +16,7 @@ This document specifies required behavior, not verified existing functionality. 
 
 - **MDU-SEC-01:** Reuse existing subscriber identity creation through authorized OWPROV signup. Return a stable user UUID and preserve it across profile changes.
 - **MDU-SEC-02:** Reuse email-based verification and password setup. Provide trusted confirmation that both conditions are complete; neither account creation nor email verification alone proves signup completion.
-- **MDU-SEC-03:** Support trusted identity/status lookup and reconciliation for lost signup responses without creating duplicate identities.
+- **MDU-SEC-03:** Support trusted identity/status lookup and reconciliation for lost signup responses without creating duplicate identities. Reject new MDU identity creation if the supplied email address already belongs to an existing identity. Allow idempotent recovery of identity creation associated with the original authorized registration workflow. Return non-enumerating errors to unauthenticated callers.
 
 ### Authentication and security
 
@@ -59,6 +59,7 @@ OWPROV owns subscriber records/type; OWSUB proxies authentication; MDU confirms 
 | AC-SEC-05 | Verified email alone does not signal signup completion; configured password and verified email do (R06–R07). |
 | AC-SEC-06 | Duplicate/delayed events do not require a new identity; secrets are absent from events and logs. |
 | AC-SEC-07 | MDU or Billing outage does not prevent valid authentication (L06). |
+| AC-SEC-08 | New registration using an existing subscriber email is rejected. Retrying the original authorized registration workflow succeeds without creating duplicate identities or subscriber records. |
 
 ## 7. Contract finalization / open items
 
