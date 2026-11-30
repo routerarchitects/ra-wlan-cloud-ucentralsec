@@ -16,7 +16,7 @@ This document specifies required behavior, not verified existing functionality. 
 
 - **MDU-SEC-01:** Reuse existing subscriber identity creation through authorized OWPROV signup. Return a stable user UUID and preserve it across profile changes.
 - **MDU-SEC-02:** Reuse email-based verification and password setup. Provide trusted confirmation that both conditions are complete; neither account creation nor email verification alone proves signup completion.
-- **MDU-SEC-03:** Support trusted identity/status lookup and reconciliation for lost signup responses without creating duplicate identities. Reject new MDU identity creation if the supplied email address already belongs to an existing identity. Allow idempotent recovery of identity creation associated with the original authorized registration workflow. Return non-enumerating errors to unauthenticated callers.
+- **MDU-SEC-03:** Provide authorized lookup of authoritative identity and signup-completion state, including email verification and password configuration, with stable correlation to the original authorized signup workflow. Reconcile lost identity creation responses without creating duplicate identities. Reject new MDU identity creation if the supplied email address belongs to an unrelated existing identity, while allowing idempotent recovery only for identity creation associated with the original authorized registration workflow. Return non-enumerating errors to unauthenticated callers.
 
 ### Authentication and security
 
@@ -27,8 +27,8 @@ This document specifies required behavior, not verified existing functionality. 
 
 ### Lifecycle notifications
 
-- **MDU-SEC-08:** Publish proposed user lifecycle events for administrative users and subscribers. USER_SIGNUP_COMPLETED shall represent initial verified email and configured password; distinguish it from USER_CREATED and USER_EMAIL_VERIFIED.
-- **MDU-SEC-09:** Provide stable identity correlation and reliable delivery suitable for duplicate/stale-event handling and reconciliation by MDU. Events must not expose passwords, verification secrets or tokens.
+- **MDU-SEC-08:** Publish proposed identity lifecycle events for administrative users and subscribers. Persist each identity lifecycle change and its corresponding publication intent atomically using a transactional outbox or equivalent durable mechanism. Lifecycle events must remain recoverable across crashes, service restarts and Kafka outages, with at-least-once delivery, durable retry and replay. Mark publication successful only after Kafka acknowledges delivery. USER_SIGNUP_COMPLETED shall represent initial verified email and configured password; distinguish it from USER_CREATED and USER_EMAIL_VERIFIED.
+- **MDU-SEC-09:** Include a stable event ID, user/subscriber UUID, identity class, monotonically increasing lifecycle version per identity and stable signup workflow correlation in lifecycle events. These fields must support duplicate, stale and out-of-order event handling and provide OWPROV and MDU with sufficient authoritative lookup and correlation information to recover when USER_SIGNUP_COMPLETED arrives before OWPROV persists its signup reference. Support reconciliation when events are duplicated, delayed or lost. Events and authoritative lookup responses must not expose passwords, verification secrets or tokens.
 
 ## 3. Interfaces and communication
 
@@ -58,8 +58,13 @@ OWPROV owns subscriber records/type; OWSUB proxies authentication; MDU confirms 
 | AC-SEC-04 | Trusted subscriber UUID is available to authorized validation callers; invalid tokens are denied (L08–L09). |
 | AC-SEC-05 | Verified email alone does not signal signup completion; configured password and verified email do (R06–R07). |
 | AC-SEC-06 | Duplicate/delayed events do not require a new identity; secrets are absent from events and logs. |
-| AC-SEC-07 | MDU or Billing outage does not prevent valid authentication (L06). |
+| AC-SEC-07 | Kafka, MDU or Billing outage does not prevent valid authentication (L06). |
 | AC-SEC-08 | New registration using an existing subscriber email is rejected. Retrying the original authorized registration workflow succeeds without creating duplicate identities or subscriber records. |
+| AC-SEC-09 | A crash after identity completion is committed but before Kafka publication leaves a durable pending event that is recovered and published after restart. |
+| AC-SEC-10 | During temporary Kafka unavailability, pending lifecycle events remain durable and are retried until Kafka acknowledges delivery. |
+| AC-SEC-11 | Duplicate publication after an uncertain acknowledgement or publisher restart preserves the stable event ID and lifecycle version. |
+| AC-SEC-12 | If USER_SIGNUP_COMPLETED arrives before OWPROV persists its signup reference, authoritative lookup and signup workflow correlation enable OWPROV and MDU to recover the association. |
+| AC-SEC-13 | If USER_SIGNUP_COMPLETED is missing or delayed, authorized authoritative identity lookup reconciles signup completion without creating a duplicate identity. |
 
 ## 7. Contract finalization / open items
 
